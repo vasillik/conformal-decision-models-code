@@ -1,0 +1,10 @@
+# "no decision head" baseline: letter logits A-T, thinking disabled.
+# Same checkpoint Kev-27B was trained from and Clef's frozen base.
+name: qwen3.8-27b
+family: letters
+hub_id: Qwen/Qwen3.8-27B
+revision: 1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0
+# Rows longer than this are skipped (recorded in skipped.jsonl): the reference path of the
+# gated delta rule keeps fp32 copies of the whole sequence, and 16k tokens is what fits
+# beside the bf16 weights on an 80 GB GPU.
+max_score_tokens: 16384

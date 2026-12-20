@@ -1,0 +1,11 @@
+# published CLINC150 / BANKING77 results (Cloudflare, Apache-2.0).
+# Full merged Qwen3.8-27B backbone + joint schema head (Cloudflare's code, pinned, sha-checked).
+# Clef sorts a choice question's options by name: list option order does not reach it.
+name: clef
+family: clef
+hub_id: Cloudflare/clef
+revision: 171287b2571042abec9e7b99752aee58216b0ed0
+# Rows longer than this are skipped (recorded in skipped.jsonl): the PyTorch reference
+# path of the gated delta rule keeps fp32 copies of the whole sequence, and 16k tokens is
+# what fits beside the bf16 weights on an 80 GB GPU.
+max_score_tokens: 16384

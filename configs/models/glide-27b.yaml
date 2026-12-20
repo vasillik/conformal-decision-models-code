@@ -1,0 +1,12 @@
+# strong general decision model (Fastino; Fastino Community License, research use).
+# decision_config: bidirectional full attention, 255-way readout, midloop blocks [24-35], [36-47] x 2.
+name: glide-27b
+family: glide
+hub_id: fastino/GLiDE-27B
+revision: 061c7d4312670f98261c007f5fd24851a64124dc
+# Rows longer than this are skipped (recorded in skipped.jsonl): 80 GB of GPU memory hold
+# the bf16 weights and a batch of long rows beside them, and an 82k-token row does not fit.
+max_score_tokens: 16384
+# This run reads lists of up to 20 options only (the range the other models cover): a
+# list with up to 255 options is a 5-19k-token prompt, 95 GPU-minutes per thousand.
+max_k: 20

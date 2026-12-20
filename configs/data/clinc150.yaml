@@ -1,0 +1,31 @@
+# Nested candidate lists for CLINC150.
+dataset: clinc150
+hf_id: clinc/clinc_oos
+hf_config: plus
+hf_revision: 155b9c710419136e17307b80d0a13e68cd46b4ec
+# Base items: CLINC's own test split, in-scope only (150 intents x 30 = 4,500).
+source_split: test
+exclude_labels: [oos]
+domains_file: clinc150_domains.json
+ks: [5, 10, 20]
+compositions: [random, confusable]
+# Splits by base item, assigned in this order; -1 takes the remainder.
+splits: {fit: 500, cal: 1500, test: -1}
+seed: 20261206
+embedding:
+  model: BAAI/bge-m3
+  revision: 5617a9f61b028005a4858fdac845db406aefb181
+  # Label text embedded for confusable-distractor similarity.
+  device: cpu
+# Intent id -> label shown to models. Everything else: underscores -> spaces.
+label_overrides:
+  apr: APR
+  mpg: MPG
+  w2: W-2 form
+  pto_balance: PTO balance
+  pto_request: PTO request
+  pto_request_status: PTO request status
+  pto_used: PTO used
+  uber: Uber
+# The one instruction every decision model gets with the option list.
+instruction: Which intent does this request express?

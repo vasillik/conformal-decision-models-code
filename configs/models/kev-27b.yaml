@@ -1,0 +1,7 @@
+# Kev-27B v2: full bf16 weights, shipped temperature 1.3195.
+name: kev-27b
+family: kev
+hub_id: jaredpalmer/kev-27b
+revision: af0e6d551bdc2cc724f3e9d7a8bee1cd4fb8f7bf
+base: Qwen/Qwen3.8-27B                                 # tokenizer only
+base_revision: 1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0

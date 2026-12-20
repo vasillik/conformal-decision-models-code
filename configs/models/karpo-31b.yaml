@@ -1,0 +1,15 @@
+# Use the pinned native package.
+name: karpo-31b
+family: karpo
+hub_id: MachinePulseAI/karpo-decision-31B
+revision: 1058445af377a288a9f0100adae06bd577ef9ce2
+code_revision: 12e2e686cd67b9a0a7028b342134c10ea885408a
+archive_sha256: 953fa92deaa0093a38be9c95b53ab6ad0f89b1b286cad486d32e21720fe706ed
+max_score_tokens: 32768
+allow_patterns:
+  - "*.safetensors"
+  - "*.json"
+  - chat_template.jinja
+  - LICENSE
+  - NOTICE
+  - licenses/Gemma-4-LICENSE

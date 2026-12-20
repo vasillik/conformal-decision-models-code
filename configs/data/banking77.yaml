@@ -1,0 +1,28 @@
+# Nested candidate lists for BANKING77 (same design as CLINC150).
+dataset: banking77
+hf_id: legacy-datasets/banking77      # parquet copy; PolyAI/banking77 needs a loading script
+hf_revision: f54121560de48f2852f90be299010d1d6dc612ec
+# Base items: the published test split (77 intents x 40 = 3,080).
+source_split: test
+ks: [5, 10, 20]
+compositions: [random, confusable]
+# Smaller than CLINC (3,080 base items); cal keeps the 1,000-per-group top budget possible.
+splits: {fit: 300, cal: 1200, test: -1}
+seed: 20261206
+embedding:
+  model: BAAI/bge-m3
+  revision: 5617a9f61b028005a4858fdac845db406aefb181
+  device: cpu
+  # The 77 label vectors used in the paper. They fix near-ties across devices.
+  reference: banking77_labels.npy
+  sha256: c3242b17605effb9f78b4bab39f68cf666f80f4ec162ed6c932d800a176d19b5
+  names_sha256: 67dc3e06d18bea2482376f2a3a9a0d236717454eb67ef3537615cdec65e89048
+label_overrides:
+  atm_support: ATM support
+  change_pin: change PIN
+  pin_blocked: PIN blocked
+  apple_pay_or_google_pay: Apple Pay or Google Pay
+  visa_or_mastercard: Visa or Mastercard
+  Refund_not_showing_up: refund not showing up
+  "reverted_card_payment?": reverted card payment
+instruction: Which intent does this request express?

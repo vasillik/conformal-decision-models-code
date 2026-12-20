@@ -1,0 +1,56 @@
+[project]
+name = "cdm"
+version = "0.1.0"
+description = "Conformal Prediction for Decision Models with Changing Candidate Lists"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.13",
+    "pyarrow>=17",
+    "pyyaml>=6",
+    "psutil>=6",
+]
+
+[project.optional-dependencies]
+# CUDA inference, tokenizers, safetensors IO, label embeddings.
+torch = [
+    "torch>=2.5",
+    "transformers>=4.50",
+    "safetensors>=0.4",
+    "sentence-transformers>=3.0",
+    "accelerate>=1.0",
+]
+# Dataset download (CLINC150, BANKING77, ...).
+data = ["datasets>=3.0", "huggingface-hub>=0.30"]
+plots = ["matplotlib>=3.9"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cdm"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "slow: takes more than ~30 s",
+    "data: needs downloaded datasets or cached embedding models",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests", "experiments"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "NPY", "TID"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+# Project rule: absolute imports only.
+ban-relative-imports = "all"

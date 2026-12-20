@@ -1,0 +1,15 @@
+# English classic encoder only. Never fetch the multilingual or typed-decisions trees.
+name: laya-421m
+family: laya
+hub_id: convaiinnovations/laya
+revision: ed6524f5ce8961e6b8dbd25004fa9b8ac8e80ec5
+max_score_tokens: 512
+head_max_len: 384
+allow_patterns:
+  - model.safetensors
+  - encoder/config.json
+  - tokenizer/tokenizer.json
+  - tokenizer/tokenizer_config.json
+  - rl_agent_config.json
+  - rl_common.py
+  - rl_agent_api.py

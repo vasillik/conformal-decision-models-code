@@ -1,0 +1,16 @@
+# Frozen en-US holdout. Only index contributes to the TF-IDF vocabulary.
+dataset: massive_v1
+datasets: [massive]
+hf_id: AmazonScience/massive
+hf_revision: ed58ac423a2f4121720918bf5301577edce4ffd3
+locale: en-US
+roles_sha256: 3d2b430b883991837a7471d18d55d7f690837aeeb2c3ec64eb67067d63383fb4
+ks: [5, 10, 20]
+compositions: [tfidf, bge]
+instruction: Which intent does this request express?
+seed: 20261222
+embedding:
+  model: BAAI/bge-m3
+  revision: 5617a9f61b028005a4858fdac845db406aefb181
+  batch_size: 32
+  threads: 6

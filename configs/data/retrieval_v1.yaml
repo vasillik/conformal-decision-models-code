@@ -1,0 +1,12 @@
+# Exploratory transfer to lists generated from requests alone.
+dataset: retrieval_v1
+datasets: [clinc150, banking77]
+ks: [5, 10, 20]
+compositions: [tfidf, bge]
+instruction: Which intent does this request express?
+seed: 20261219
+embedding:
+  model: BAAI/bge-m3
+  revision: 5617a9f61b028005a4858fdac845db406aefb181
+  batch_size: 32
+  threads: 6
