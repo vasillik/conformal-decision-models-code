@@ -1,5 +1,6 @@
 """Build the four short-list panels and the full-inventory control on CPU."""
 
+import argparse
 from pathlib import Path
 
 import yaml
@@ -28,7 +29,9 @@ def fetch_inputs():
                 revision=cfg["hf_revision"],
                 repo_type="dataset",
             )
-    embedding = build_retrieval.CFG["embedding"]
+
+
+def fetch_encoder(embedding):
     for file in (
         "1_Pooling/config.json",
         "config.json",
@@ -45,7 +48,16 @@ def fetch_inputs():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fewrel-only", action="store_true", help="Fetch FewRel and BGE-M3 only")
+    if parser.parse_args().fewrel_only:
+        import fewrel_source
+
+        fewrel_source.prepare(download=True)
+        fetch_encoder(yaml.safe_load((CONFIG / "fewrel_v1.yaml").read_text())["embedding"])
+        return
     fetch_inputs()
+    fetch_encoder(build_retrieval.CFG["embedding"])
     cache = Path(HF_HUB_CACHE)
     for dataset in ("clinc150", "banking77"):
         build_lists.main([str(CONFIG / f"{dataset}.yaml")])

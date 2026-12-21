@@ -75,3 +75,50 @@ def test_label_index(tmp_path):
     np.testing.assert_allclose(np.linalg.norm(vectors, axis=1), 1, atol=1e-6)
     with pytest.raises(ValueError, match="Class order"):
         reference_embeddings(["wrong"], spec, tmp_path / "labels.npy", path)
+
+
+def test_fewrel_transfer_and_workload():
+    from make_tables import transfer
+
+    summary = list(transfer(TABLES))
+    assert len(summary) == 6
+    for (_, gap, lo, hi, level, n, wrong, ranked), expected in zip(
+        summary[:2],
+        [(3.82, 1.57, 5.87, 2806, 545, 424), (2.41, 0.35, 4.70, 1322, 211, 165)],
+        strict=True,
+    ):
+        assert level == 97.5 and 0 < lo < 3 < hi
+        assert (gap, lo, hi, n, wrong, ranked) == pytest.approx(expected, abs=0.005)
+    for row in read(TABLES / "fewrel_quota.csv"):
+        n = int(row["n"])
+        diff = int(row["signed_errors"]) - int(row["reference_errors"])
+        assert n == 5888 and int(row["draws"]) == 2000
+        assert float(row["delta_per_1000"]) == pytest.approx(1000 * diff / n)
+        if row["quota"] == "per_retriever" and row["reference"] == "grouped_lac":
+            assert diff < 0 and float(row["ci95_hi"]) < 0
+
+
+def test_fewrel_group_totals_by_retriever():
+    counts = read(TABLES / "fewrel_retrieval.csv")
+    assert len(counts) == 324
+    for row in read(TABLES / "fewrel.csv"):
+        parts = [
+            r
+            for r in counts
+            if r["k"] == "20" and all(r[k] == row[k] for k in ("model", "rule", "method"))
+        ]
+        assert {p["retriever"]: int(p["retrieved"]) for p in parts} == {"tfidf": 2839, "bge": 2401}
+        for key, source in (
+            ("n", "n"),
+            ("hits", "retrieved"),
+            ("covered", "covered"),
+            ("accepted", "accepted"),
+            ("wrong_automatic", "wrong_singleton"),
+        ):
+            assert sum(int(r[source]) for r in parts) == int(row[key])
+        assert int(row["high_hits"]) + int(row["low_hits"]) == int(row["hits"]) == 5240
+        assert int(row["high_covered"]) + int(row["low_covered"]) == int(row["covered"])
+        gap = int(row["high_covered"]) / int(row["high_hits"]) - int(row["low_covered"]) / int(
+            row["low_hits"]
+        )
+        assert float(row["gap_pp"]) == pytest.approx(100 * gap)

@@ -13,7 +13,7 @@ from cdm.models.request import read_rows, requests_from_rows
 
 ROOT = Path(__file__).resolve().parent
 MODELS = ROOT / "configs/models"
-TASKS = ("clinc150", "banking77", "retrieval_v1", "massive_v1", "full_v1")
+TASKS = ("clinc150", "banking77", "retrieval_v1", "massive_v1", "full_v1", "fewrel_v1")
 PROMPTS = {
     "karpo": "karpo-blocks-v1",
     "laya": "laya-en-choice-h384-v1",
@@ -107,12 +107,17 @@ def run(model, task, limit):
         "prompt": "laya-en-choice-h512-v1" if full else PROMPTS[cfg["family"]],
     }
     output = ROOT / ("output/smoke" if limit else "results/logits")
+    token_batches = None
+    if task == "fewrel_v1" and not limit:
+        guard = json.loads((ROOT / "configs/data/fewrel_tokens.json").read_text())
+        token_batches = tuple(guard["models"][model])
     settings = RunConfig(
         cfg,
         task,
         chunk_size=256 if full else 1024,
         token_budget=budget,
         out_dir=output,
+        token_batches=token_batches,
         max_k=cfg.get("max_k"),
     )
     summary = score_chunks_torch(

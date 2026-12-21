@@ -213,7 +213,7 @@ def score_chunks_torch(
                 )
                 continue
             q = requests[r["item_id"]]
-            if cfg.dataset in ("retrieval_v1", "massive_v1"):
+            if cfg.dataset in ("retrieval_v1", "massive_v1", "fewrel_v1"):
                 # Keep the gold label solely for the evaluator. Never pass it to the scorer.
                 options = r["options"]
                 idx = options.index(r["gold"]) if r["gold"] in options else None
@@ -223,7 +223,7 @@ def score_chunks_torch(
             try:
                 enc.append(adapter.encode(q))
             except (ValueError, KeyError) as e:  # this model cannot take the list
-                if cfg.dataset in ("retrieval_v1", "massive_v1"):
+                if cfg.dataset in ("retrieval_v1", "massive_v1", "fewrel_v1"):
                     raise RuntimeError(f"unscorable preflighted item {q.item_id}") from e
                 reason = f"{type(e).__name__}: {e}"[:200]
                 skipped.append({"item_id": r["item_id"], "reason": reason})

@@ -5,6 +5,8 @@ import csv
 import json
 from pathlib import Path
 
+from experiments import export_fewrel
+
 ROOT = Path(__file__).resolve().parent
 MODELS = {
     "clef": "Clef",
@@ -118,7 +120,7 @@ def export(source, output):
         (
             "full_catalog/metrics",
             "full_catalog",
-            lambda r: r["scheme"] == "pooled" and r["model"]=="laya-421m",
+            lambda r: r["scheme"] == "pooled" and r["model"] == "laya-421m",
             "dataset model arm generator K method cal_assigned "
             "n retrieved covered accepted wrong_singleton mean_size",
         ),
@@ -128,6 +130,60 @@ def export(source, output):
             {key: r[key] for key in fields.split()} for r in read(source / f"{file}.csv") if keep(r)
         ]
         write(output / f"{name}.csv", selected)
+
+
+def export_transfer(source, output):
+    output.mkdir(exist_ok=True, parents=True)
+    write(output / "fewrel.csv", list(export_fewrel.records(source)))
+    write(output / "fewrel_retrieval.csv", list(export_fewrel.retrieval_counts(source)))
+    write(output / "fewrel_quota.csv", export_fewrel.quota_records(source))
+
+
+def transfer(tables):
+    raw = read(tables / "fewrel.csv")
+    quotas = read(tables / "fewrel_quota.csv")
+    counts = {(r["model"], r["method"], r["rule"]): r for r in raw}
+    comparisons = {(r["model"], r["quota"], r["reference"]): r for r in quotas}
+    if (
+        len(raw) != len(counts)
+        or len(raw) != 54
+        or len(quotas) != len(comparisons)
+        or len(quotas) != 24
+    ):
+        raise ValueError("Incomplete FewRel tables")
+    for model, label in MODELS.items():
+        pooled = counts[model, "lac", "pool"]
+        grouped = counts[model, "lac", "K_gap"]
+        paired = comparisons[model, "per_retriever", "grouped_lac"]
+        if (grouped["accepted"], grouped["wrong_automatic"], grouped["n"]) != (
+            paired["accepted"],
+            paired["reference_errors"],
+            paired["n"],
+        ):
+            raise ValueError(f"{label} has conflicting workload counts")
+        gap = 100 * (
+            int(pooled["high_covered"]) / int(pooled["high_hits"])
+            - int(pooled["low_covered"]) / int(pooled["low_hits"])
+        )
+        yield (
+            label,
+            gap,
+            float(pooled["gap_lo_pp"]),
+            float(pooled["gap_hi_pp"]),
+            float(pooled["interval_pct"]),
+            int(paired["accepted"]),
+            int(paired["reference_errors"]),
+            int(paired["signed_errors"]),
+        )
+
+
+def report_transfer(tables):
+    print("FewRel · K = 20 · 5,888 lists · pooled LAC gap on hits · fixed retriever quotas")
+    print("| Model | Gap (pp) | Interval | Accepted | Wrong, grouped LAC | Wrong, ranking |")
+    print("|---|---:|---:|---:|---:|---:|")
+    for label, gap, lo, hi, level, n, wrong, ranked in transfer(tables):
+        ci = f"{level:g}% [{lo:.2f}, {hi:.2f}]"
+        print(f"| {label} | {gap:.2f} | {ci} | {n} | {wrong} | {ranked} |")
 
 
 def summarize(tables):
@@ -187,9 +243,17 @@ def report(tables):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--from-run", type=Path, help="Directory with completed analyses")
+    cli.add_argument("--fewrel-only", action="store_true", help="Only process FewRel results")
     args = cli.parse_args()
     target = ROOT / "tables"
     if args.from_run:
         target = ROOT / "output/tables"
-        export(args.from_run, target)
-    report(target)
+        if not args.fewrel_only:
+            export(args.from_run, target)
+    if not args.fewrel_only:
+        report(target)
+    source = args.from_run / "fewrel/v1" if args.from_run else None
+    if not source or args.fewrel_only or (source / "quota.csv").exists():
+        if source:
+            export_transfer(source, target)
+        report_transfer(target)
