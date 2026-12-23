@@ -12,4 +12,5 @@ jobs:
       - run: uv sync --locked --group dev
       - run: uv run --locked ruff check src experiments tests main.py make_tables.py
       - run: uv run --locked python -m pytest -m "not data" -q
-      - run: python3 make_tables.py
+      - run: uv run --locked python -m experiments.study plan
+      - run: python3 -S make_tables.py

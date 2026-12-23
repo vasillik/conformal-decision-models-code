@@ -55,7 +55,7 @@ def main():
         eval_rows = [r for r in rows if r["split"] != "fit"]
         gold = np.array([r["gold_idx"] for r in eval_rows])
         cal = np.array([r["split"] == "cal" for r in eval_rows[::6]])
-        for model in MODELS:
+        for model in [*MODELS, "laya-421m", "karpo-31b"]:
             z, _ = load_model(dataset, model, rows)
             p = Probs.from_logits(z)
             s = 1 - p.p[np.arange(len(gold)), gold]

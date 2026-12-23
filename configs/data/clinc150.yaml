@@ -17,6 +17,9 @@ embedding:
   revision: 5617a9f61b028005a4858fdac845db406aefb181
   # Label text embedded for confusable-distractor similarity.
   device: cpu
+  reference: clinc150_labels.npy
+  sha256: a87c34ae6660ead9ac31a42d73cfbec56ec91f706f810010ec7894c229387b1b
+  names_sha256: 83583a1c45a695163406d5e523e2a3e65a23e3ee29b0a15e81a4e2e88553ff9c
 # Intent id -> label shown to models. Everything else: underscores -> spaces.
 label_overrides:
   apr: APR

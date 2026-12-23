@@ -5,7 +5,7 @@ import csv
 import json
 from pathlib import Path
 
-from experiments import export_fewrel
+from experiments import export_controls, export_fewrel
 
 ROOT = Path(__file__).resolve().parent
 MODELS = {
@@ -84,7 +84,19 @@ def export(source, output):
                         )
     write(output / "massive.csv", records)
     write(output / "controlled.csv", development)
+    write(output / "fixed_split.csv", list(export_controls.bootstrap(source)))
+    write(output / "allocation.csv", list(export_controls.allocation(source)))
+    write(output / "laya_controls.csv", list(export_controls.laya(source)))
+    write(output / "laya_temperature.csv", list(export_controls.scaling(source)))
+    controls = export_controls.read(source, "replication/laya-controls.json")
+    write(output / "list_only.csv", controls["list_only"])
     selections = [
+        (
+            "shift/controls",
+            "common_hits",
+            lambda r: r["metric"] == "gap" and r["retriever"] == "tfidf_minus_bge",
+            "model score scope estimate lo hi workers",
+        ),
         (
             "sets/metrics",
             "retrieval",
@@ -243,7 +255,11 @@ def report(tables):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--from-run", type=Path, help="Directory with completed analyses")
-    cli.add_argument("--fewrel-only", action="store_true", help="Only process FewRel results")
+    scope = cli.add_mutually_exclusive_group()
+    scope.add_argument("--fewrel-only", action="store_true", help="Only process FewRel results")
+    scope.add_argument(
+        "--intent-only", action="store_true", help="Only process the intent experiments"
+    )
     args = cli.parse_args()
     target = ROOT / "tables"
     if args.from_run:
@@ -253,7 +269,7 @@ if __name__ == "__main__":
     if not args.fewrel_only:
         report(target)
     source = args.from_run / "fewrel/v1" if args.from_run else None
-    if not source or args.fewrel_only or (source / "quota.csv").exists():
+    if not args.intent_only and (not source or args.fewrel_only or (source / "quota.csv").exists()):
         if source:
             export_transfer(source, target)
         report_transfer(target)

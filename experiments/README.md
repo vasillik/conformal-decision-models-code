@@ -1,13 +1,50 @@
 # Reproducing the experiments
 
-Run all commands from the repository root. For relation classification alone, go directly to [FewRel](#fewrel). Start with the [reported aggregates](../tables/) if you want to inspect a result without downloading checkpoints. Recomputing bootstrap intervals requires fresh model scores. The original per-request scores are excluded.
+Run all commands from the repository root. For relation classification alone, go directly to [FewRel](#fewrel). Start with the [reported aggregates](../tables/) if you want to inspect a result without downloading checkpoints. The original per-request scores are excluded. After scoring, the analysis reuses local logits for all calibration rules and bootstrap draws.
+
+## Complete study
+
+Use Python 3.12 and [uv](https://docs.astral.sh/uv/). Each stage is explicit. The plan reads configurations only. Preparation downloads the data and BGE-M3. Scoring loads one checkpoint per process. Analysis runs on CPU and checks all selected panels first. No command provisions hardware or uses a paid inference service.
+
+```bash
+uv sync --locked --extra data --extra torch --extra plots --group dev
+source .venv/bin/activate
+python -m experiments.study plan
+python -m experiments.study prepare
+```
+
+The [runner](study.py) accepts `--scope intent` (26 runs) or `--scope fewrel` (6 runs) on each stage. The default includes both. A run is one model on one panel. The full plan scores 849,884 lists across 32 runs, including the 6,584 Laya control inputs. Checkpoint loading and timing repetitions are separate from this count.
+
+```bash
+# CPU
+python -m experiments.study score --model laya-421m
+
+# BF16 CUDA, one model at a time
+export USE_HUB_KERNELS=0
+for model in clef qwen3.8-27b glide-27b kev-27b; do
+  python -m experiments.study score --model "$model"
+done
+```
+
+Create the [separate Karpo environment](#other-panels-and-checkpoints) before its run. On separate machines, copy the same prepared `artifacts/` and `results/logits/_prep/` directories to each machine. Return each complete `results/logits/<model>/` directory to the analysis machine. Preserve manifests, shard names and the source revision.
+
+```bash
+.venv-karpo/bin/python -m experiments.study score --model karpo-31b
+python -m experiments.study verify
+python -m experiments.study analyze
+diff -r --exclude=overview.png tables output/tables
+```
+
+The final command checks exact agreement with 16 reference CSVs. Machine precision can affect near-tied rankings, decisions at a threshold and intervals. Inspect any differences before drawing conclusions. The protocol uses one list per calibration request and retains all test variants. A retrieval miss stays in the denominator for automation and end-to-end coverage. Calibrating on hits only targets coverage among hits.
+
+The rest of this guide gives individual commands for smaller experiments.
 
 ## 1. Prepare the intent candidates
 
 Use Python 3.12 and [uv](https://docs.astral.sh/uv/). The following commands download public benchmark inputs and BGE-M3. They do not download the six decision systems.
 
 ```bash
-uv sync --locked --extra data --extra torch --extra plots
+uv sync --locked --extra data --extra torch --extra plots --group dev
 source .venv/bin/activate
 python experiments/prepare_data.py
 python experiments/analyze_massive.py --check-inputs --out-dir results/design
@@ -23,9 +60,11 @@ python -m pytest -m data -q
 | `massive_v1` | [MASSIVE en-US](https://huggingface.co/datasets/AmazonScience/massive) | 23,575 | 60 labels, fixed request roles and one assigned list per calibration or audit request |
 | `full_v1` | All three corpora | 14,010 | One complete catalog per request, including the excluded duplicate |
 
+There is also a Laya-only control panel, `ablations_v1`. Its [builder](build_controls.py) derives test permutations, masked and substituted texts, modified menus and original controls directly from the two controlled panels.
+
 The [data configurations](../configs/data/) fix dataset revisions and seeds. Each controlled request has random and nearest distractors at K = 5, 10 and 20. Both retrieval methods rank labels using the request alone. The assignment on MASSIVE is frozen before checking retrieval success. The test panel retains both retrievers at all three lengths.
 
-The dense retriever uses [BGE-M3](https://huggingface.co/BAAI/bge-m3). Its [BANKING77 index](../configs/data/banking77_labels.npy) contains 77 normalized vectors for **intent names**, one per class in sorted label-ID order. Re-encoding them on another device can exchange near-tied candidates. The loader verifies both the names and the file digest. Query embeddings, utterances and IDs are built locally. The English MASSIVE data come from Amazon Science under [CC BY 4.0](https://huggingface.co/datasets/AmazonScience/massive/blob/main/LICENSE). We filter overlap, assign new roles and construct candidate lists.
+The dense retriever uses [BGE-M3](https://huggingface.co/BAAI/bge-m3). Its [CLINC150](../configs/data/clinc150_labels.npy) and [BANKING77](../configs/data/banking77_labels.npy) indices contain 150 and 77 normalized vectors respectively for **intent names**, one per class in sorted label-ID order. Re-encoding them on another device can exchange near-tied candidates. The loader verifies both the names and the file digest. Query embeddings, utterances and IDs are built locally. The English MASSIVE data come from Amazon Science under [CC BY 4.0](https://huggingface.co/datasets/AmazonScience/massive/blob/main/LICENSE). We filter overlap, assign new roles and construct candidate lists.
 
 ## 2. Score a model
 
@@ -35,10 +74,10 @@ For a CPU check with the English [Laya encoder](../configs/models/laya-421m.yaml
 python main.py --model laya-421m --dataset massive_v1 --limit 8
 ```
 
-For the full Laya comparison, score all five panels and recompute paired intervals.
+For the Laya comparison on the intent corpora, score its six panels and recompute the full-catalog intervals.
 
 ```bash
-for dataset in clinc150 banking77 retrieval_v1 massive_v1 full_v1; do
+for dataset in clinc150 banking77 retrieval_v1 massive_v1 full_v1 ablations_v1; do
   python main.py --model laya-421m --dataset "$dataset"
 done
 python experiments/full_catalog.py
@@ -85,18 +124,20 @@ for dataset in clinc150 banking77 retrieval_v1 massive_v1; do
 done
 ```
 
+The loop above covers intent classification. For both tasks, replace that loop with the Karpo command under [Complete study](#complete-study).
+
 For the other four large models, the archived MASSIVE runs used PyTorch 2.8.0 with CUDA 12.8 and Transformers 5.26.0. The portable lock file uses the CPU study's PyTorch version. Different devices, kernels and library versions can change logits near thresholds. Original batch sizes are encoded in [main.py](../main.py). Use a clean workspace when changing environments.
 
 ## 3. Evaluate and export the intent experiments
 
-With all 25 model–panel combinations scored, run the CPU analyses in dependency order. This step uses the original study seeds and reads only local files.
+With all 26 intent model–panel combinations scored, run the CPU analyses in dependency order. This step uses the original study seeds and reads only local files.
 
 ```bash
 bash experiments/evaluate.sh
 diff -r --exclude=overview.png --exclude='fewrel*.csv' tables output/tables
 ```
 
-The comparison above tests exact equality. Small differences after fresh inference should be inspected in the counts and intervals. To rebuild the exports alone, run `python make_tables.py --from-run results`. The output is separate from the reference files. To redraw the README figure, run `python experiments/plot_results.py`.
+The comparison above tests exact equality. Small differences after fresh inference should be inspected in the counts and intervals. To rebuild the intent exports alone, run `python make_tables.py --from-run results --intent-only`. The output is separate from the reference files. To redraw the README figure, run `python experiments/plot_results.py`.
 
 | Analysis | Entry points | Reported values |
 |---|---|---|
@@ -107,6 +148,33 @@ The comparison above tests exact equality. Small differences after fresh inferen
 | Full inventory | [Panel](build_catalog.py), [paired evaluation](full_catalog.py) | [Laya results](../tables/full_catalog.csv) |
 
 Fractions in the intent CSV files are on a 0–1 scale. In the retrieved tables, divide `covered` by `retrieved` for coverage on hits and by `n` for end-to-end coverage. Divide `wrong_singleton` by `accepted` for selective risk when the denominator is positive. In the group table, `gap_low` and `gap_high` are interval bounds for the contrast, repeated on both group rows. Decision changes count grouped minus pooled LAC or APS. Costs use one automatic error as the unit and review prices of 0.1 and 0.5. The audit is illustrative because contributors can appear repeatedly.
+
+## Additional analyses
+
+| Paper | How to reproduce it | Aggregate output |
+|---|---|---|
+| Appendix B.2 | [5,000 resamples on the original split](paired_checks.py), including the two additional systems | [Composition and length](../tables/fixed_split.csv) |
+| Appendix C.3 | [Shared difficulty and common hits](retriever_shift_controls.py) after [mixture analysis](retriever_shift.py) | [TF-IDF minus BGE-M3](../tables/common_hits.csv) |
+| Appendices C.5, D and F | [Operating points, cost arithmetic and per-retriever counts](paper_checks.py) | [Allocation under the shared quota](../tables/allocation.csv) and `results/replication/paper.json` |
+| Appendix E.1 | [Size-dependent Laya temperatures and log-space cutoffs](laya_scale.py) | [Laya score scaling](../tables/laya_temperature.csv) |
+| Appendix E.5 | [Fit-only lookup](build_controls.py) and [order and text comparisons](laya_controls.py) | [Lookup](../tables/list_only.csv) and [paired decisions](../tables/laya_controls.csv) |
+| Appendix F.3 | [Clef head precision on the same backbone states](clef_precision.py) | `results/replication/clef-precision.json` |
+
+For the lookup, only fitting hits enter the dictionary. Test misses count as errors. Unknown lists receive uniform predictions. For the order controls, all permutations of one list share the APS draw and label-specific tie keys. The Laya temperature comparison uses the unrounded checkpoint temperatures.
+
+### CPU timing
+
+After preparing the intent panels, run `python experiments/timing.py --model` to time Laya and retrieval. Omit `--model` for retrieval alone. The code uses 32 matched requests per corpus, four CPU threads for Laya, batches of eight, one warm-up batch per condition and three measured passes. BGE-M3 lookup uses cached query embeddings. The timings depend on hardware and are excluded from the exact CSV comparison. Use a new output directory for another timing run by moving the prior `results/fullspace/timing/` directory aside.
+
+### Numerical checks
+
+For each main checkpoint the following optional diagnostic selects 192 distinct requests from the local controlled runs. It oversamples examples near decision boundaries. The selection step stays on CPU. Add `--cuda --model clef` to compare the adapter against the reference implementation on a GPU. The other choices are `glide-27b`, `kev-27b` and `qwen3.8-27b`. Numerical checks on new runs can select different boundary examples from those in the original experiment.
+
+```bash
+python experiments/adapter_parity.py
+```
+
+The scoring code checks batch token hashes for both intent retrieval panels, FewRel and the Laya controls before each forward pass. Checkpoint revisions, list ordering and grouping are fixed. If a batch differs, check the dataset and tokenizer versions, embedding precision and list ordering. Use a fresh checkout when changing inputs. Older Clef runs without the secondary BF16 scores cannot reproduce the precision comparison.
 
 ## FewRel
 

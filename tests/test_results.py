@@ -65,13 +65,14 @@ def test_cost_audit():
     assert len(set(favorable)) == len(favorable) == 10
 
 
-def test_label_index(tmp_path):
+@pytest.mark.parametrize("dataset,n", [("banking77", 77), ("clinc150", 150)])
+def test_label_index(tmp_path, dataset, n):
     folder = ROOT / "configs/data"
-    spec = yaml.safe_load((folder / "banking77.yaml").read_text())["embedding"]
+    spec = yaml.safe_load((folder / f"{dataset}.yaml").read_text())["embedding"]
     path = folder / spec["reference"]
     assert hashlib.sha256(path.read_bytes()).hexdigest() == spec["sha256"]
     vectors = np.load(path, allow_pickle=False)
-    assert vectors.shape == (77, 1024)
+    assert vectors.shape == (n, 1024)
     np.testing.assert_allclose(np.linalg.norm(vectors, axis=1), 1, atol=1e-6)
     with pytest.raises(ValueError, match="Class order"):
         reference_embeddings(["wrong"], spec, tmp_path / "labels.npy", path)
@@ -122,3 +123,65 @@ def test_fewrel_group_totals_by_retriever():
             row["low_hits"]
         )
         assert float(row["gap_pp"]) == pytest.approx(100 * gap)
+
+
+def test_controlled_bootstrap_and_common_support():
+    rows = read(TABLES / "fixed_split.csv")
+    assert len(rows) == 36 and all(int(r["draws"]) == 5000 for r in rows)
+    stats = {(r["dataset"], r["model"], r["contrast"]): float(r["estimate"]) for r in rows}
+    for model in MODELS:
+        for ds in ("clinc150", "banking77"):
+            assert stats[ds, model, "composition_minus_length"] == pytest.approx(
+                stats[ds, model, "composition"] - stats[ds, model, "length"]
+            )
+    assert stats["banking77", "laya-421m", "composition_minus_length"] == pytest.approx(
+        -0.0335, abs=0.00005
+    )
+    shared = [
+        r
+        for r in read(TABLES / "common_hits.csv")
+        if r["scope"] == "same_group_both_hit" and r["score"] == "lac"
+    ]
+    assert {r["model"] for r in shared} == set(MODELS)
+    assert all(float(r["lo"]) < 0 < float(r["hi"]) for r in shared)
+
+
+def test_separate_routing_counts_sum_to_shared_quota():
+    rows = read(TABLES / "allocation.csv")
+    ranks = read(TABLES / "ranking.csv")
+    for model in MODELS:
+        for rule in ("lac", "signed"):
+            subset = [r for r in rows if r["model"] == model and r["policy"] == rule]
+            assert {r["retriever"] for r in subset} == {"tfidf", "bge"}
+            total = sum(int(r["accepted"]) for r in subset)
+            (target,) = [
+                r
+                for r in ranks
+                if r["model"] == model
+                and r["dataset"] == "massive"
+                and r["reference"] == "lac/K_gap"
+                and r["ranker"] == "lr_signed"
+            ]
+            assert total == int(target["cp_accepted"])
+            if rule == "signed":
+                assert sum(
+                    int(r["wrong_on_hits"]) + int(r["accepted_misses"]) for r in subset
+                ) == int(target["wrong"])
+
+
+def test_laya_controls_and_temperature():
+    rows = read(TABLES / "laya_controls.csv")
+    totals = {(r["dataset"], r["arm"], r["metric"]): float(r["numerator"]) for r in rows}
+    assert totals["banking77", "permuted", "aps/set_changed"] == 938
+    assert totals["banking77", "permuted", "aps/singleton_changed"] == 318
+    for ds in ("clinc150", "banking77"):
+        assert totals[ds, "masked", "probe_top1"] == 14
+        assert totals[ds, "original_rescore", "top1_changed"] == 0
+    short = [r for r in read(TABLES / "list_only.csv") if r["generator"] in {"bge", "tfidf"}]
+    assert len(short) == 12 and max(float(r["expected"]) for r in short) == pytest.approx(0.322658)
+    full = {
+        r["transform"]: int(r["full_sets"])
+        for r in read(TABLES / "laya_temperature.csv")
+        if r["dataset"] == "banking77" and r["rule"] == "K" and r["k"] == "20"
+    }
+    assert full["scaled"] == 3160 and full["scaled_log_space"] == 510

@@ -59,6 +59,17 @@ def sample_review(rows: list[dict], space: LabelSpace, n_base: int, seed: int) -
     return "\n".join(out) + "\n"
 
 
+def write_lists(path: Path, rows: list[dict]) -> None:
+    """A repeated build must preserve the digest pinned by the full-catalog panel."""
+    payload = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows).encode()
+    if path.exists():
+        # Older archives contain timestamps. Preserve identical panels on disk.
+        if gzip.decompress(path.read_bytes()) != payload:
+            raise ValueError(f"{path}: controlled lists changed, use a fresh workspace")
+        return
+    path.write_bytes(gzip.compress(payload, compresslevel=9, mtime=0))
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("config", type=Path)
@@ -101,9 +112,7 @@ def main(argv: list[str] | None = None) -> None:
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     lists_path = args.out_dir / f"{name}.jsonl.gz"
-    with gzip.open(lists_path, "wt", compresslevel=9) as f:
-        for r in rows:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    write_lists(lists_path, rows)
     report["sha256"] = hashlib.sha256(lists_path.read_bytes()).hexdigest()
     (args.out_dir / f"{name}_labels.json").write_text(
         json.dumps({"ids": space.ids, "labels": space.labels, "domains": space.domains}, indent=1)

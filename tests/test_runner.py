@@ -144,3 +144,27 @@ def test_resume_requires_same_model_inputs_and_batching(tmp_path):
     shutil.copyfile(out / "shard_00000.parquet", out / "shard_00001.parquet")
     with pytest.raises(ValueError, match="incompatible shard"):
         load_logits(out)
+
+
+def test_study_checks_checkpoint_panel_and_shards(tmp_path, monkeypatch):
+    from experiments import study
+
+    from cdm.infer.torch_runner import input_digest
+
+    monkeypatch.setattr(study, "MODELS", tmp_path)
+    (tmp_path / "fake.yaml").write_text("family: kev\nrevision: r\nhub_id: x\n")
+    rows, requests = rows_and_requests()
+    cfg = RunConfig(model={"name": "fake"}, dataset="d", chunk_size=5, out_dir=tmp_path)
+    score_chunks_torch(cfg, rows, requests, FakeAdapter(), dict(PROV, prompt="kev-encode-v1"))
+    folder = tmp_path / "fake/d"
+    checks = {p.name: study.sha256(p) for p in folder.glob("shard_*.parquet")}
+    (folder / "verified.json").write_text(json.dumps(checks))
+    digest = input_digest([rows], requests)
+    study.verify_scores(folder, "fake", "d", rows, digest)
+    with pytest.raises(ValueError, match="inputs differ"):
+        study.verify_scores(folder, "fake", "d", rows, "other")
+    with pytest.raises(ValueError, match="options differ"):
+        study.verify_scores(folder, "fake", "d", [dict(rows[0], options=[]), *rows[1:]], digest)
+    next(folder.glob("shard_*.parquet")).unlink()
+    with pytest.raises(ValueError, match="modified shards"):
+        study.verify_scores(folder, "fake", "d", rows, digest)

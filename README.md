@@ -4,6 +4,10 @@
 
 How reliable is a prediction set when the question stays the same but the available answers change? We vary the length and composition of candidate lists, then track which correct and incorrect answers a system gives automatically when it accepts only singleton sets.
 
+[Reproduce the study](experiments/README.md#complete-study) · [Check the reported results](#getting-started) · [Numerical checks](experiments/README.md#numerical-checks)
+
+The study covers four English datasets, six systems and two retrieval methods. The two prespecified models are Clef and Qwen3.8-27B. We estimate the coverage contrast separately on MASSIVE and FewRel.
+
 ## Intent classification on MASSIVE
 
 ![Coverage gaps and changes in wrong automatic answers on MASSIVE for six systems](tables/overview.png)
@@ -54,6 +58,7 @@ For a small end-to-end simulation and the CPU tests, install [uv](https://docs.a
 
 ```bash
 uv sync --locked --group dev
+uv run --locked python -m experiments.study plan
 uv run --locked python -m cdm.conformal.toy
 uv run --locked python -m pytest -m "not data" -q
 ```
@@ -71,7 +76,9 @@ To run the models, follow the [reproduction guide](experiments/README.md). It co
 | Full label space, §5.6 | What changes when Laya sees all 150, 77 or 60 intents? | [Full catalogs and short lists](tables/full_catalog.csv) |
 | FewRel 1.0, §5.7 | Does the gap replicate for relations between entities? | [Coverage](tables/fewrel.csv) · [Retrieval](tables/fewrel_retrieval.csv) · [Matched quotas](tables/fewrel_quota.csv) |
 
-The [model configurations](configs/models/) pin the six checkpoints. [Source code](src/cdm/) implements list construction, model adapters, conformal scores and statistical analyses. The repository includes aggregate results and the fixed BANKING77 class index. It excludes request texts, contributor IDs, individual predictions and model weights.
+The [model configurations](configs/models/) pin the six checkpoints. [Source code](src/cdm/) implements list construction, model adapters, conformal scores and statistical analyses. The repository includes aggregate results and the frozen CLINC150 and BANKING77 class-name indices. It excludes request texts, contributor IDs, individual predictions and model weights.
+
+The [appendix checks](experiments/README.md#additional-analyses) include paired bootstrap contrasts, common retrieval hits, the allocation of automatic decisions, order and text controls, and sensitivity to scoring precision and temperature.
 
 ## Citation
 

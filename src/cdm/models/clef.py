@@ -34,13 +34,20 @@ MAX_LENGTH = 16384  # joint_schema_model.encode_record default
 
 
 def load_vendor_module(path: Path):
+    recorded = "0e304cf7c6500e8bb59bef7e2afd2c6373f82596dfb3b57d1aa93c175e2dc3a3"
+    if sha256(path) != recorded:
+        raise ValueError("joint_schema_model.py differs from the pinned reference")
     name = "clef_joint_schema_model"
     if name in sys.modules:
         return sys.modules[name]
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module  # dataclasses resolve annotations through sys.modules
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(name, None)
+        raise
     return module
 
 
@@ -58,9 +65,6 @@ class ClefHead:
         self.tok = tok
         self.device = device
         self.code_path = root / "joint_schema_model.py"
-        recorded = "0e304cf7c6500e8bb59bef7e2afd2c6373f82596dfb3b57d1aa93c175e2dc3a3"
-        if sha256(self.code_path) != recorded:
-            raise ValueError("joint_schema_model.py differs from the pinned reference")
         self.m = load_vendor_module(self.code_path)
         cfg = json.loads((root / "joint_head_config.json").read_text())
         head = self.m.JointSchemaHead(**cfg)

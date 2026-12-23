@@ -13,7 +13,15 @@ from cdm.models.request import read_rows, requests_from_rows
 
 ROOT = Path(__file__).resolve().parent
 MODELS = ROOT / "configs/models"
-TASKS = ("clinc150", "banking77", "retrieval_v1", "massive_v1", "full_v1", "fewrel_v1")
+TASKS = (
+    "clinc150",
+    "banking77",
+    "retrieval_v1",
+    "massive_v1",
+    "full_v1",
+    "fewrel_v1",
+    "ablations_v1",
+)
 PROMPTS = {
     "karpo": "karpo-blocks-v1",
     "laya": "laya-en-choice-h384-v1",
@@ -30,6 +38,10 @@ def sha256(path):
 
 
 def inputs(task):
+    if task == "ablations_v1":
+        from experiments.build_controls import load_controls
+
+        return load_controls()
     if task == "full_v1":
         return load_panel()
     lists = ROOT / "artifacts/lists"
@@ -71,6 +83,20 @@ def load_adapter(cfg, device, budget):
     return adapter
 
 
+def token_checks(model, task):
+    folder = ROOT / "configs/data"
+    if task in ("retrieval_v1", "massive_v1"):
+        guard = json.loads((folder / "intent_tokens.json").read_text())[task]
+        return tuple(guard["models"][model])
+    if task == "fewrel_v1":
+        guard = json.loads((folder / "fewrel_tokens.json").read_text())
+        return tuple(guard["models"][model])
+    if task == "ablations_v1":
+        guard = json.loads((folder / "laya_controls.json").read_text())
+        return tuple(guard["token_batches"])
+    return None
+
+
 def run(model, task, limit):
     import torch
     import transformers
@@ -78,6 +104,9 @@ def run(model, task, limit):
     cfg = yaml.safe_load((MODELS / f"{model}.yaml").read_text())
     rows, requests = inputs(task)
     full = task == "full_v1"
+    controls = task == "ablations_v1"
+    if (full or controls) and model != "laya-421m":
+        raise ValueError(f"{task} is only reported for Laya")
     if limit:
         rows = sorted(rows, key=lambda row: row["item_id"])[:limit]
     device = "cpu" if cfg["family"] == "laya" else "cuda"
@@ -86,10 +115,14 @@ def run(model, task, limit):
     if device == "cpu":
         torch.set_num_threads(5)
     budget = 8192 if cfg["family"] in ("laya", "karpo") else 32768
+    if controls:
+        budget = 2048
     if full:
         budget = 1536
         cfg = dict(cfg, head_max_len=512)
     adapter = load_adapter(cfg, device, budget)
+    if model == "clef" and task in ("retrieval_v1", "massive_v1"):
+        adapter.enable_precision_check()
     if full:
         adapter.head_max_len = cfg["head_max_len"]
     provenance = {
@@ -107,14 +140,11 @@ def run(model, task, limit):
         "prompt": "laya-en-choice-h512-v1" if full else PROMPTS[cfg["family"]],
     }
     output = ROOT / ("output/smoke" if limit else "results/logits")
-    token_batches = None
-    if task == "fewrel_v1" and not limit:
-        guard = json.loads((ROOT / "configs/data/fewrel_tokens.json").read_text())
-        token_batches = tuple(guard["models"][model])
+    token_batches = None if limit else token_checks(model, task)
     settings = RunConfig(
         cfg,
         task,
-        chunk_size=256 if full else 1024,
+        chunk_size={"full_v1": 256, "ablations_v1": 512}.get(task, 1024),
         token_budget=budget,
         out_dir=output,
         token_batches=token_batches,
@@ -150,8 +180,8 @@ if __name__ == "__main__":
         "--limit", type=int, help="Score the first N lists in a separate smoke-test directory"
     )
     args = cli.parse_args()
-    if args.dataset == "full_v1" and args.model != "laya-421m":
-        cli.error("The full inventory experiment is reported only for Laya.")
+    if args.dataset in ("full_v1", "ablations_v1") and args.model != "laya-421m":
+        cli.error("The full inventory and order controls are reported only for Laya.")
     if args.limit is not None and args.limit < 1:
         cli.error("Provide a positive limit.")
     run(args.model, args.dataset, args.limit)
